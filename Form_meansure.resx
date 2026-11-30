@@ -10568,4 +10568,7 @@
         AAAAAAAAAAAAAAAAAAAAAAAA
 </value>
   </data>
+  <data name="EditPoints.Image" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>icons\edit-points.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
 </root>

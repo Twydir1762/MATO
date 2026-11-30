@@ -7,6 +7,21 @@ Imports System.Threading
 Imports Emgu.CV.Structure
 
 Public Class Form_meansure
+    Implements IMessageFilter
+
+    Private Const WheelZoomDurationMs As Integer = 160
+    Private Const MaximumZoomDimension As Integer = 15000
+    Private zoomTimer As System.Windows.Forms.Timer
+    Private zoomImage As Image
+    Private zoomStartedAt As Long
+    Private zoomStartScale As Double
+    Private zoomTargetScale As Double
+    Private zoomStartSize As Size
+    Private zoomAnchorOnPanel As Point
+    Private zoomAnchorOnImage As PointF
+    Private zoomPointScale As Double
+    Private zoomMeasurementPoints As Point()
+
     Dim bPictureBoxDragging As Boolean
     Dim oPointClicked As Point
     Dim loactionClicked As Point
@@ -24,8 +39,8 @@ Public Class Form_meansure
         ListView2.Items(0).Selected = True
 
         Picture.Image = New Bitmap(560, 460)
-        Picture.Width = 560
-        Picture.Height = 460
+        Picture.ImageWidth = 560
+        Picture.ImageHeight = 460
         Picture.Refresh()
         current_bmp = Nothing
         current_scale = 1
@@ -38,7 +53,7 @@ Public Class Form_meansure
         mystream = File.OpenRead(filename)
         image_path = filename
         Picture.Image = Drawing.Image.FromStream(mystream)
-        Picture.Size = Picture.Image.Size
+        Picture.ImageSize = Picture.Image.Size
         zoom_radio = 1
         PicArea = Picture.Image.Size.Height * Picture.Image.Size.Width
         mystream.Close()
@@ -62,20 +77,21 @@ Public Class Form_meansure
             mystream = File.OpenRead(image_path)
             image_path = image_path
             Picture.Image = Drawing.Image.FromStream(mystream)
-            Picture.Size = Picture.Image.Size
-            pic_W = Picture.Size.Width
-            pic_H = Picture.Size.Height
+            Picture.ImageSize = Picture.Image.Size
+            pic_W = Picture.ImageSize.Width
+            pic_H = Picture.ImageSize.Height
             zoom_radio = 1
             mystream.Close()
         Else
             If pic_W > 0 Then
-                Picture.Width = pic_W
-                Picture.Height = pic_H
+                Picture.ImageWidth = pic_W
+                Picture.ImageHeight = pic_H
             End If
             MsgBox("The postion of linked photo has been changed, please load the photo manually.")
         End If
     End Sub
     Private Sub read_karyo(ByVal filename As String)
+        EndPointEditing()
         Dim sr As StreamReader = New StreamReader(filename)
         Dim data(5) As String
         Dim line As String = "start"
@@ -331,6 +347,7 @@ Public Class Form_meansure
         sw.Close()
     End Sub
     Public Sub read_csv(ByVal filename As String, ByRef my_listview As ListView)
+        EndPointEditing()
         my_listview.Items.Clear()
         Dim sr As StreamReader = New StreamReader(filename)
         Dim line As String = sr.ReadLine
@@ -363,35 +380,35 @@ Public Class Form_meansure
         Dim temp_points(1) As Point
         If p1.Y = p2.Y Then
             temp_points(0) = New Point(0, p1.Y)
-            temp_points(1) = New Point(Picture.Width, p2.Y)
+            temp_points(1) = New Point(Picture.ImageWidth, p2.Y)
             Return temp_points
         End If
         If p1.X = p2.X Then
             temp_points(0) = New Point(p1.X, 0)
-            temp_points(1) = New Point(p2.X, Picture.Height)
+            temp_points(1) = New Point(p2.X, Picture.ImageHeight)
             Return temp_points
         End If
         Dim a1 As Single = (p1.Y - p2.Y) / (p1.X - p2.X)
         Dim b1 As Single = (p2.Y * p1.X - p2.X * p1.Y) / (p1.X - p2.X)
         Dim point_x(4) As Single
         Dim point_y(4) As Single
-        point_x(1) = Picture.Width
-        point_y(1) = a1 * Picture.Width + b1
+        point_x(1) = Picture.ImageWidth
+        point_y(1) = a1 * Picture.ImageWidth + b1
         point_x(2) = 0
         point_y(2) = b1
         point_x(3) = -b1 / a1
         point_y(3) = 0
-        point_x(4) = (Picture.Height - b1) / a1
-        point_y(4) = Picture.Height
+        point_x(4) = (Picture.ImageHeight - b1) / a1
+        point_y(4) = Picture.ImageHeight
 
         For i = 1 To 4
-            If point_x(i) >= 0 And point_x(i) <= Picture.Width And point_y(i) >= 0 And point_y(i) <= Picture.Height Then
+            If point_x(i) >= 0 And point_x(i) <= Picture.ImageWidth And point_y(i) >= 0 And point_y(i) <= Picture.ImageHeight Then
                 temp_points(0) = New Point(point_x(i), point_y(i))
                 Exit For
             End If
         Next
         For i = 4 To 1 Step -1
-            If point_x(i) >= 0 And point_x(i) <= Picture.Width And point_y(i) >= 0 And point_y(i) <= Picture.Height Then
+            If point_x(i) >= 0 And point_x(i) <= Picture.ImageWidth And point_y(i) >= 0 And point_y(i) <= Picture.ImageHeight Then
                 temp_points(1) = New Point(point_x(i), point_y(i))
                 Exit For
             End If
@@ -422,11 +439,11 @@ Public Class Form_meansure
         ''显示网格
         'If GridToolStripMenuItem.Checked Then
         '    g.SmoothingMode = SmoothingMode.HighSpeed
-        '    For i As Integer = 1 To (Picture.Height - Picture.Height Mod 20) / 20
-        '        g.DrawLine(netPen, 0, Picture.Height - i * 20, Picture.Width, Picture.Height - i * 20)
+        '    For i As Integer = 1 To (Picture.ImageHeight - Picture.ImageHeight Mod 20) / 20
+        '        g.DrawLine(netPen, 0, Picture.ImageHeight - i * 20, Picture.ImageWidth, Picture.ImageHeight - i * 20)
         '    Next
-        '    For j As Integer = 1 To (Picture.Width - Picture.Width Mod 20) / 20
-        '        g.DrawLine(netPen, j * 20, 0, j * 20, Picture.Height)
+        '    For j As Integer = 1 To (Picture.ImageWidth - Picture.ImageWidth Mod 20) / 20
+        '        g.DrawLine(netPen, j * 20, 0, j * 20, Picture.ImageHeight)
         '    Next
         'End If
         '显示关系
@@ -1062,7 +1079,7 @@ Public Class Form_meansure
         End Try
 
     End Sub
-    Private Sub Picture_Paint(ByVal sender As Object, ByVal e As System.Windows.Forms.PaintEventArgs) Handles Picture.Paint
+    Private Sub Picture_Paint(ByVal sender As Object, ByVal e As System.Windows.Forms.PaintEventArgs) Handles Picture.PaintOverlay
         Try
             Select Case mode_type
                 Case 0
@@ -1070,6 +1087,7 @@ Public Class Form_meansure
                 Case 1
                     draw_lines(e.Graphics, 1, ListView1)
             End Select
+            DrawEditablePoints(e.Graphics)
 
         Catch ex As Exception
             System.Windows.Forms.MessageBox.Show(ex.Message)
@@ -1077,6 +1095,7 @@ Public Class Form_meansure
     End Sub
 
     Private Sub Picture_MouseUp(ByVal sender As Object, ByVal e As System.Windows.Forms.MouseEventArgs) Handles Picture.MouseUp
+        If EditPointsMouseUp(e) Then Return
         Try
             If e.Button = MouseButtons.Middle Or (e.Button = MouseButtons.Left And DisableLeftButtonDragToolStripMenuItem.Checked = False) Then
                 bPictureBoxDragging = False
@@ -1087,12 +1106,13 @@ Public Class Form_meansure
         End Try
     End Sub
     Private Sub Picture_MouseDown(ByVal sender As Object, ByVal e As System.Windows.Forms.MouseEventArgs) Handles Picture.MouseDown
+        If EditPointsMouseDown(e) Then Return
         Try
             If e.Button = MouseButtons.Middle Or (e.Button = MouseButtons.Left And DisableLeftButtonDragToolStripMenuItem.Checked = False) Then
                 Picture.Cursor = Cursors.Hand
                 bPictureBoxDragging = True
-                oPointClicked = Me.PointToClient(Picture.PointToScreen(New Point(e.X, e.Y)))
-                loactionClicked = New Point(Picture.Location.X, Picture.Location.Y)
+                oPointClicked = Me.PointToClient(Picture.ImageToScreen(New Point(e.X, e.Y)))
+                loactionClicked = New Point(Picture.ImageLocation.X, Picture.ImageLocation.Y)
             End If
             '显示颜色
             Select Case mode_type
@@ -1119,12 +1139,13 @@ Public Class Form_meansure
     Public CropImage = New Bitmap(225, 150)
     Dim wait_count As Integer = 0
     Private Sub Picture_MouseMove(ByVal sender As Object, ByVal e As System.Windows.Forms.MouseEventArgs) Handles Picture.MouseMove
+        If EditPointsMouseMove(e) Then Return
         Try
             If bPictureBoxDragging Then
                 Dim oMoveToPoint As Point
-                oMoveToPoint = Me.PointToClient(Picture.PointToScreen(New Point(e.X, e.Y)))
+                oMoveToPoint = Me.PointToClient(Picture.ImageToScreen(New Point(e.X, e.Y)))
                 oMoveToPoint.Offset(loactionClicked.X - oPointClicked.X, loactionClicked.Y - oPointClicked.Y)
-                Picture.Location = oMoveToPoint
+                Picture.ImageLocation = oMoveToPoint
             Else
                 If operate <> "null" Then
                     Picture.Cursor = Cursors.Cross
@@ -1137,10 +1158,10 @@ Public Class Form_meansure
                             wait_count = 0
                         End If
                         If wait_count Mod 2 = 1 Then
-                            Picture.Refresh()
+                            Picture.Invalidate()
                         Else
                             'Dim g As Graphics = Graphics.FromHwnd(Picture.Handle)
-                            'Dim pe As PaintEventArgs = New PaintEventArgs(g, Picture.ClientRectangle)
+                            'Dim pe As PaintEventArgs = New PaintEventArgs(g, Picture.ImageRectangle)
 
                             'Picture_Paint(Picture, pe)
                             'g.Dispose()
@@ -1173,7 +1194,7 @@ Public Class Form_meansure
                     ToolStripStatusLabel2.Text = "Right click to stop meansurement"
                 End If
 
-                If current_bmp IsNot Nothing Then
+                If current_bmp IsNot Nothing AndAlso (zoomTimer Is Nothing OrElse Not zoomTimer.Enabled) Then
                     'Dim th1 As New Thread(AddressOf zoom_pic)
 
                     Dim CropRect As New Rectangle(e.X / zoom_radio - 75, e.Y / zoom_radio - 50, 150, 100)
@@ -1198,6 +1219,7 @@ Public Class Form_meansure
 
     End Sub
     Public Sub meansure_new()
+        EndPointEditing()
         Select Case mode_type
             Case 0F
                 data_count += 1
@@ -1276,6 +1298,7 @@ Public Class Form_meansure
         meansure_new()
     End Sub
     Public Sub meansure_lines(Optional clean As Boolean = True)
+        EndPointEditing()
         If TS_Lines.Checked = False Then
             TS_Lines.Checked = True
             TS_Size.Checked = False
@@ -1308,6 +1331,7 @@ Public Class Form_meansure
         meansure_lines()
     End Sub
     Public Sub meansure_size(Optional clean As Boolean = True)
+        EndPointEditing()
         If TS_Size.Checked = False Then
             TS_Lines.Checked = False
             TS_Size.Checked = True
@@ -1482,15 +1506,159 @@ Public Class Form_meansure
     Private Sub TS_Count_Click(sender As Object, e As EventArgs) Handles TS_Count.Click
         meansure_count()
     End Sub
+    Protected Overrides Sub OnHandleCreated(e As EventArgs)
+        MyBase.OnHandleCreated(e)
+        zoomTimer = New System.Windows.Forms.Timer With {.Interval = 15}
+        AddHandler zoomTimer.Tick, AddressOf AnimateWheelZoom
+        Application.AddMessageFilter(Me)
+    End Sub
+
+    Protected Overrides Sub OnHandleDestroyed(e As EventArgs)
+        Application.RemoveMessageFilter(Me)
+        StopWheelZoom()
+        If zoomTimer IsNot Nothing Then
+            zoomTimer.Dispose()
+            zoomTimer = Nothing
+        End If
+        MyBase.OnHandleDestroyed(e)
+    End Sub
+
+    Protected Overrides Sub OnDeactivate(e As EventArgs)
+        CancelPointDrag()
+        StopWheelZoom()
+        MyBase.OnDeactivate(e)
+    End Sub
+
+    Private Function FilterZoomWheel(ByRef message As Message) As Boolean Implements IMessageFilter.PreFilterMessage
+        Const WmMouseWheel As Integer = &H20A
+        Const MkControl As Long = &H8L
+        Select Case message.Msg
+            Case &H100, &H104 ' Key or system key pressed
+                If message.WParam.ToInt64() <> CInt(Keys.ControlKey) Then StopWheelZoom()
+                Return False
+            Case &H201, &H204, &H207 ' Mouse button pressed
+                StopWheelZoom()
+                Return False
+            Case WmMouseWheel
+                If (message.WParam.ToInt64() And MkControl) = 0 Then
+                    StopWheelZoom()
+                    Return False
+                End If
+            Case Else
+                Return False
+        End Select
+
+        If Picture.Image Is Nothing OrElse bPictureBoxDragging OrElse dragSnapshot IsNot Nothing _
+            OrElse Control.FromChildHandle(message.HWnd)?.FindForm() IsNot Me Then
+            Return False
+        End If
+
+        Dim screenCoordinates As Long = message.LParam.ToInt64()
+        Dim cursorOnScreen As New Point(SignedWord(screenCoordinates), SignedWord(screenCoordinates >> 16))
+        Dim cursorOnPanel As Point = Panel3.PointToClient(cursorOnScreen)
+        Dim cursorOnImage As Point = Picture.ScreenToImage(cursorOnScreen)
+        If Not Panel3.ClientRectangle.Contains(cursorOnPanel) _
+            OrElse Not Picture.ImageRectangle.Contains(cursorOnImage) Then
+            Return False
+        End If
+
+        Dim wheelDelta As Integer = SignedWord(message.WParam.ToInt64() >> 16)
+        If wheelDelta = 0 Then Return False
+
+        StartWheelZoom(cursorOnPanel, cursorOnImage, wheelDelta)
+        Return True
+    End Function
+
+    Private Shared Function SignedWord(value As Long) As Integer
+        Dim word As Integer = CInt(value And &HFFFFL)
+        If word >= &H8000 Then word -= &H10000
+        Return word
+    End Function
+
+    Private Sub StartWheelZoom(cursorOnPanel As Point, cursorOnImage As Point, wheelDelta As Integer)
+        Dim currentScale As Double = zoom_radio
+        Dim currentSize As Size = Picture.ImageSize
+        Dim continuing As Boolean = zoomTimer.Enabled AndAlso Picture.Image Is zoomImage
+        Dim previousTarget As Double = If(continuing, zoomTargetScale, currentScale)
+        Dim minimum As Double = Math.Min(currentScale, Math.Max(0.05, currentScale * 2 / Math.Min(currentSize.Width, currentSize.Height)))
+        Dim maximum As Double = Math.Max(currentScale, currentScale * MaximumZoomDimension / Math.Max(currentSize.Width, currentSize.Height))
+        Dim target As Double = Math.Clamp(previousTarget * Math.Pow(1.25, wheelDelta / 120.0), minimum, maximum)
+        If Math.Abs(target - previousTarget) <= currentScale * 0.0001 Then
+            If wheelDelta > 0 Then ToolStripStatusLabel1.Text = "Maximum zoom reached"
+            Return
+        End If
+
+        If Not continuing Then
+            Dim pointCount As Integer = Math.Clamp(node_count + 1, 0, line_point.Length)
+            zoomMeasurementPoints = New Point(pointCount - 1) {}
+            Array.Copy(line_point, zoomMeasurementPoints, pointCount)
+            zoomPointScale = currentScale
+        End If
+
+        zoomImage = Picture.Image
+        zoomStartScale = currentScale
+        zoomTargetScale = target
+        zoomStartSize = currentSize
+        zoomAnchorOnPanel = cursorOnPanel
+        zoomAnchorOnImage = New PointF(CSng(cursorOnImage.X / currentSize.Width), CSng(cursorOnImage.Y / currentSize.Height))
+        zoomStartedAt = Environment.TickCount64
+        ToolStripStatusLabel1.Text = If(wheelDelta > 0, "zoom in", "zoom out")
+        zoomTimer.Start()
+    End Sub
+
+    Private Sub AnimateWheelZoom(sender As Object, e As EventArgs)
+        If Picture.Image IsNot zoomImage Then
+            StopWheelZoom()
+            Return
+        End If
+
+        Dim progress As Double = Math.Min(1.0, (Environment.TickCount64 - zoomStartedAt) / CDbl(WheelZoomDurationMs))
+        Dim easedProgress As Double = progress * (2 - progress)
+        Dim scale As Double = zoomStartScale + (zoomTargetScale - zoomStartScale) * easedProgress
+        Dim ratio As Double = scale / zoomStartScale
+        Dim width As Integer = CInt(zoomStartSize.Width * ratio)
+        Dim height As Integer = CInt(zoomStartSize.Height * ratio)
+        Dim left As Integer = zoomAnchorOnPanel.X - CInt(zoomAnchorOnImage.X * width)
+        Dim top As Integer = zoomAnchorOnPanel.Y - CInt(zoomAnchorOnImage.Y * height)
+
+        zoom_radio = CSng(scale)
+        Dim pointRatio As Double = scale / zoomPointScale
+        For i As Integer = 0 To zoomMeasurementPoints.Length - 1
+            line_point(i) = New Point(CInt(zoomMeasurementPoints(i).X * pointRatio),
+                                      CInt(zoomMeasurementPoints(i).Y * pointRatio))
+        Next
+        If in_meansure AndAlso zoomMeasurementPoints.Length < line_point.Length Then
+            Dim cursor As Point = Panel3.PointToClient(Control.MousePosition)
+            line_point(zoomMeasurementPoints.Length) = New Point(cursor.X - left, cursor.Y - top)
+        End If
+
+        Panel3.SuspendLayout()
+        Try
+            Picture.SetImageBounds(left, top, width, height)
+        Finally
+            Panel3.ResumeLayout(False)
+        End Try
+        Picture.Invalidate()
+        Picture.Update()
+        If progress >= 1 Then StopWheelZoom()
+    End Sub
+
+    Private Sub StopWheelZoom()
+        zoomTimer?.Stop()
+        zoomImage = Nothing
+        zoomMeasurementPoints = Nothing
+    End Sub
+
     Private Sub TS_In_Click(sender As Object, e As EventArgs) Handles TS_In.Click
+        StopWheelZoom()
         Dim newsize As Size
-        newsize = Me.Picture.Size
+        newsize = Me.Picture.ImageSize
         If newsize.Width < 15000 And newsize.Height < 15000 Then
             zoom_radio = 1.25 * zoom_radio
             newsize.Width = CInt(newsize.Width * 1.25)
             newsize.Height = CInt(newsize.Height * 1.25)
-            Picture.Size = newsize
-            Picture.Location = New Point(Picture.Location.X * 1.25, Picture.Location.Y * 1.25)
+            Picture.ImageSize = newsize
+            Picture.ImageLocation = New Point(Picture.ImageLocation.X * 1.25, Picture.ImageLocation.Y * 1.25)
             Me.ToolStripStatusLabel1.Text = "zoom in"
 
             For i = 0 To node_count
@@ -1503,13 +1671,14 @@ Public Class Form_meansure
     End Sub
 
     Private Sub TS_Out_Click(sender As Object, e As EventArgs) Handles TS_Out.Click
+        StopWheelZoom()
         Dim newsize As Size
         zoom_radio = 0.8 * zoom_radio
-        newsize = Me.Picture.Size
+        newsize = Me.Picture.ImageSize
         newsize.Width = CInt(newsize.Width * 0.8)
         newsize.Height = CInt(newsize.Height * 0.8)
-        Me.Picture.Size = newsize
-        Picture.Location = New Point(Picture.Location.X * 0.8, Picture.Location.Y * 0.8)
+        Me.Picture.ImageSize = newsize
+        Picture.ImageLocation = New Point(Picture.ImageLocation.X * 0.8, Picture.ImageLocation.Y * 0.8)
         Me.ToolStripStatusLabel1.Text = "zoom out"
         For i = 0 To node_count
             line_point(i) = New Point(line_point(i).X * 0.8, line_point(i).Y * 0.8)
@@ -1717,6 +1886,10 @@ Public Class Form_meansure
     End Sub
 
     Private Sub Picture_MouseDoubleClick(sender As Object, e As MouseEventArgs) Handles Picture.MouseDoubleClick
+        If EditingPoints Then
+            InsertEditablePoint(e)
+            Return
+        End If
         If DisableDoubleClickToolStripMenuItem.Checked = False Then
             If e.Button = MouseButtons.Left Then
                 Select Case last_type
@@ -1990,6 +2163,7 @@ Public Class Form_meansure
     End Sub
 
     Private Sub Picture_MouseClick(sender As Object, e As MouseEventArgs) Handles Picture.MouseClick
+        If EditingPoints Then Return
         Select Case operate
             Case "color"
                 If e.Button = MouseButtons.Right Then
@@ -2990,7 +3164,7 @@ points_group(j - 1).points_group_2, points_group(j - 1).points_type_2, points_gr
             Init()
             Try
                 Picture.Image = PerspectiveTran(current_bmp, AffinePoints0, AffinePoints1)
-                Picture.Size = New Size(current_bmp.Width * zoom_radio, current_bmp.Height * zoom_radio)
+                Picture.ImageSize = New Size(current_bmp.Width * zoom_radio, current_bmp.Height * zoom_radio)
             Catch ex As Exception
                 MsgBox("Out of memory. Please reduce the size of the image.")
             End Try
@@ -3007,13 +3181,13 @@ points_group(j - 1).points_group_2, points_group(j - 1).points_type_2, points_gr
 
     Private Sub ToolStripMenuItem3_Click(sender As Object, e As EventArgs) Handles ToolStripMenuItem3.Click
         current_bmp.RotateFlip(RotateFlipType.Rotate90FlipNone)
-        Picture.Size = New Size(Picture.Height, Picture.Width)
+        Picture.ImageSize = New Size(Picture.ImageHeight, Picture.ImageWidth)
         Picture.Image = current_bmp
     End Sub
 
     Private Sub DegreesToolStripMenuItem_Click(sender As Object, e As EventArgs) Handles DegreesToolStripMenuItem.Click
         current_bmp.RotateFlip(RotateFlipType.Rotate270FlipNone)
-        Picture.Size = New Size(Picture.Height, Picture.Width)
+        Picture.ImageSize = New Size(Picture.ImageHeight, Picture.ImageWidth)
         Picture.Image = current_bmp
     End Sub
 
@@ -3123,11 +3297,11 @@ points_group(j - 1).points_group_2, points_group(j - 1).points_type_2, points_gr
             tmp_degree = (tmp_degree + 360) Mod 360
             If tmp_degree >= 270 Then
                 Picture.Image = Rotate270_360(current_bmp, tmp_degree)
-                Picture.Size = New Size(current_bmp.Width * zoom_radio, current_bmp.Height * zoom_radio)
+                Picture.ImageSize = New Size(current_bmp.Width * zoom_radio, current_bmp.Height * zoom_radio)
             Else
                 tmp_degree = tmp_degree Mod 180
                 Picture.Image = Rotate0_90(current_bmp, tmp_degree)
-                Picture.Size = New Size(current_bmp.Width * zoom_radio, current_bmp.Height * zoom_radio)
+                Picture.ImageSize = New Size(current_bmp.Width * zoom_radio, current_bmp.Height * zoom_radio)
             End If
             node_count = 0
             Init()
@@ -3147,11 +3321,11 @@ points_group(j - 1).points_group_2, points_group(j - 1).points_type_2, points_gr
             tmp_degree = (tmp_degree + 360) Mod 360
             If tmp_degree >= 270 Then
                 Picture.Image = Rotate270_360(current_bmp, tmp_degree)
-                Picture.Size = New Size(current_bmp.Width * zoom_radio, current_bmp.Height * zoom_radio)
+                Picture.ImageSize = New Size(current_bmp.Width * zoom_radio, current_bmp.Height * zoom_radio)
             Else
                 tmp_degree = tmp_degree Mod 180
                 Picture.Image = Rotate0_90(current_bmp, tmp_degree)
-                Picture.Size = New Size(current_bmp.Width * zoom_radio, current_bmp.Height * zoom_radio)
+                Picture.ImageSize = New Size(current_bmp.Width * zoom_radio, current_bmp.Height * zoom_radio)
             End If
             node_count = 0
             Init()
@@ -3170,7 +3344,7 @@ points_group(j - 1).points_group_2, points_group(j - 1).points_type_2, points_gr
             current_bmp = CropImage.Clone
             CropImage.Dispose()
             Picture.Image = current_bmp
-            Picture.Size = New Size(current_bmp.Width * zoom_radio, current_bmp.Height * zoom_radio)
+            Picture.ImageSize = New Size(current_bmp.Width * zoom_radio, current_bmp.Height * zoom_radio)
             node_count = 0
             Init()
         Else

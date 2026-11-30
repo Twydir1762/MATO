@@ -107,7 +107,7 @@ Partial Class Form_meansure
         RGBToolStripMenuItem = New ToolStripMenuItem()
         HelpHToolStripMenuItem = New ToolStripMenuItem()
         AboutMATTToolStripMenuItem = New ToolStripMenuItem()
-        Picture = New PictureBox()
+        Picture = New ViewportPictureBox()
         PictureZoom = New PictureBox()
         TabControl1 = New TabControl()
         TabPage2 = New TabPage()
@@ -1175,8 +1175,9 @@ Partial Class Form_meansure
         ' Panel3
         ' 
         Panel3.Anchor = AnchorStyles.Top Or AnchorStyles.Bottom Or AnchorStyles.Left Or AnchorStyles.Right
-        Panel3.AutoScroll = True
+        Panel3.AutoScroll = False
         Panel3.Controls.Add(Picture)
+        Picture.Dock = DockStyle.Fill
         Panel3.Location = New Point(59, 33)
         Panel3.Name = "Panel3"
         Panel3.Size = New Size(624, 600)
@@ -1253,7 +1254,7 @@ Partial Class Form_meansure
     Friend WithEvents FontColorToolStripMenuItem As ToolStripMenuItem
     Friend WithEvents TS_Group As ToolStripButton
     Friend WithEvents ToolStripStatusLabel1 As ToolStripStatusLabel
-    Friend WithEvents Picture As PictureBox
+    Friend WithEvents Picture As ViewportPictureBox
     Friend WithEvents TextBox1 As TextBox
     Friend WithEvents Label3 As Label
     Friend WithEvents RadioButton1 As RadioButton
