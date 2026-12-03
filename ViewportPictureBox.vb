@@ -1,4 +1,4 @@
-Imports System.Drawing.Drawing2D
+﻿Imports System.Drawing.Drawing2D
 
 Friend Class ViewportPictureBox
     Inherits PictureBox
@@ -6,10 +6,50 @@ Friend Class ViewportPictureBox
     Private imageBounds As New Rectangle(0, 0, 552, 492)
     Private ReadOnly horizontal As New HScrollBar With {.Dock = DockStyle.Bottom}
     Private ReadOnly vertical As New VScrollBar With {.Dock = DockStyle.Right}
+    Public Event PaintSaved As PaintEventHandler
+    Private backgroundLayer As Bitmap
+    Private layerValid As Boolean
+    Private previewOnly As Boolean
+    Private ReadOnly settleTimer As New Timer With {.Interval = 110}
+
+    Public Sub InvalidatePreview()
+        previewOnly = True
+        Try
+            Invalidate()
+        Finally
+            previewOnly = False
+        End Try
+    End Sub
+
+    Protected Overrides Sub OnInvalidated(e As InvalidateEventArgs)
+        If Not previewOnly Then layerValid = False
+        MyBase.OnInvalidated(e)
+    End Sub
+
+    Private Sub ViewMoved()
+        settleTimer.Stop()
+        settleTimer.Start()
+        Invalidate()
+    End Sub
+
+    Private Sub FinishMovement(sender As Object, e As EventArgs)
+        settleTimer.Stop()
+        Invalidate()
+    End Sub
+
+    Protected Overrides Sub Dispose(disposing As Boolean)
+        If disposing Then
+            settleTimer.Dispose()
+            backgroundLayer?.Dispose()
+        End If
+        MyBase.Dispose(disposing)
+    End Sub
+
     Public Event PaintOverlay As PaintEventHandler
 
     Public Sub New()
         SetStyle(ControlStyles.OptimizedDoubleBuffer Or ControlStyles.AllPaintingInWmPaint Or ControlStyles.ResizeRedraw, True)
+        AddHandler settleTimer.Tick, AddressOf FinishMovement
         Controls.Add(horizontal)
         Controls.Add(vertical)
         AddHandler horizontal.Scroll, AddressOf ScrollImage
@@ -80,7 +120,7 @@ Friend Class ViewportPictureBox
     Public Sub SetImageBounds(x As Integer, y As Integer, width As Integer, height As Integer)
         imageBounds = New Rectangle(x, y, Math.Max(1, width), Math.Max(1, height))
         UpdateScrollBars()
-        Invalidate()
+        ViewMoved()
     End Sub
 
     Public Function ScreenToImage(point As Point) As Point
@@ -112,7 +152,7 @@ Friend Class ViewportPictureBox
         Else
             imageBounds.Y = -e.NewValue
         End If
-        Invalidate()
+        ViewMoved()
     End Sub
 
     Protected Overrides Sub OnMouseWheel(e As MouseEventArgs)
@@ -163,26 +203,43 @@ Friend Class ViewportPictureBox
     Protected Overrides Sub OnPaint(e As PaintEventArgs)
         Dim visible = Rectangle.Intersect(ViewRectangle, imageBounds)
         If visible.Width <= 0 OrElse visible.Height <= 0 Then Return
-        Dim graphics = e.Graphics
-        Dim state = graphics.Save()
+        If backgroundLayer Is Nothing OrElse backgroundLayer.Size <> visible.Size Then
+            backgroundLayer?.Dispose()
+            backgroundLayer = New Bitmap(visible.Width, visible.Height, Imaging.PixelFormat.Format32bppPArgb)
+            backgroundLayer.SetResolution(e.Graphics.DpiX, e.Graphics.DpiY)
+            layerValid = False
+        End If
+        Dim imageClip = visible
+        imageClip.Offset(-imageBounds.X, -imageBounds.Y)
+        If Not layerValid Then
+            Using graphics As Graphics = System.Drawing.Graphics.FromImage(backgroundLayer)
+                graphics.Clear(BackColor)
+                graphics.TranslateTransform(-visible.X, -visible.Y)
+                If Image IsNot Nothing Then
+                    graphics.InterpolationMode = If(settleTimer.Enabled AndAlso imageBounds.Width > Image.Width,
+                                                    InterpolationMode.NearestNeighbor, InterpolationMode.Bilinear)
+                    graphics.PixelOffsetMode = PixelOffsetMode.Half
+                    Dim source As New RectangleF(
+                        CSng((visible.X - imageBounds.X) * CDbl(Image.Width) / imageBounds.Width),
+                        CSng((visible.Y - imageBounds.Y) * CDbl(Image.Height) / imageBounds.Height),
+                        CSng(visible.Width * CDbl(Image.Width) / imageBounds.Width),
+                        CSng(visible.Height * CDbl(Image.Height) / imageBounds.Height))
+                    graphics.DrawImage(Image, visible, source.X, source.Y, source.Width, source.Height, GraphicsUnit.Pixel)
+                    graphics.PixelOffsetMode = PixelOffsetMode.Default
+                End If
+                graphics.TranslateTransform(imageBounds.X, imageBounds.Y)
+                RaiseEvent PaintSaved(Me, New PaintEventArgs(graphics, imageClip))
+            End Using
+            layerValid = True
+        End If
+        Dim state = e.Graphics.Save()
         Try
-            graphics.SetClip(visible)
-            If Image IsNot Nothing Then
-                graphics.InterpolationMode = InterpolationMode.Bilinear
-                graphics.PixelOffsetMode = PixelOffsetMode.Half
-                Dim source As New RectangleF(
-                    CSng((visible.X - imageBounds.X) * CDbl(Image.Width) / imageBounds.Width),
-                    CSng((visible.Y - imageBounds.Y) * CDbl(Image.Height) / imageBounds.Height),
-                    CSng(visible.Width * CDbl(Image.Width) / imageBounds.Width),
-                    CSng(visible.Height * CDbl(Image.Height) / imageBounds.Height))
-                graphics.DrawImage(Image, visible, source.X, source.Y, source.Width, source.Height, GraphicsUnit.Pixel)
-                graphics.PixelOffsetMode = PixelOffsetMode.Default
-            End If
-            graphics.TranslateTransform(imageBounds.X, imageBounds.Y)
-            visible.Offset(-imageBounds.X, -imageBounds.Y)
-            RaiseEvent PaintOverlay(Me, New PaintEventArgs(graphics, visible))
+            e.Graphics.SetClip(visible, CombineMode.Intersect)
+            e.Graphics.DrawImageUnscaled(backgroundLayer, visible.Location)
+            e.Graphics.TranslateTransform(imageBounds.X, imageBounds.Y)
+            RaiseEvent PaintOverlay(Me, New PaintEventArgs(e.Graphics, imageClip))
         Finally
-            graphics.Restore(state)
+            e.Graphics.Restore(state)
         End Try
     End Sub
 End Class

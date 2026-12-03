@@ -415,19 +415,29 @@ Public Class Form_meansure
         Next
         Return temp_points
     End Function
-    Private Sub draw_lines(ByVal g As Graphics, ByVal my_radio As Single, ByRef my_listview As ListView)
-        '显示标尺
-        Dim draw_font As New Font("Arial", 12 * my_radio)
-        If my_radio <> 1 Then
-            point_size *= my_radio
-            scale_pen.Width *= my_radio
-            pen_circle.Width *= my_radio
-            pen_arm_1.Width *= my_radio
-            pen_arm_2.Width *= my_radio
-            pen_line.Width *= my_radio
-        End If
+    Private Function ArmIntersects(points As Point(), count As Integer, visible As RectangleF) As Boolean
+        If count < 1 Then Return False
+        Dim left = points(0).X, right = left, top = points(0).Y, bottom = top
+        For j As Integer = 1 To count
+            left = Math.Min(left, points(j).X)
+            right = Math.Max(right, points(j).X)
+            top = Math.Min(top, points(j).Y)
+            bottom = Math.Max(bottom, points(j).Y)
+        Next
+        Return right * zoom_radio >= visible.Left AndAlso left * zoom_radio <= visible.Right AndAlso
+               bottom * zoom_radio >= visible.Top AndAlso top * zoom_radio <= visible.Bottom
+    End Function
 
+    Private Sub Picture_PaintSaved(sender As Object, e As PaintEventArgs) Handles Picture.PaintSaved
+        Using font As New Font("Arial", 12)
+            Dim visible As RectangleF = e.ClipRectangle
+            Dim margin = Math.Max(point_size + pen_circle.Width, font.GetHeight(e.Graphics))
+            visible.Inflate(margin + e.Graphics.MeasureString(Str(data_count), font).Width, margin * 2)
+            DrawSaved(e.Graphics, 1, font, visible)
+        End Using
+    End Sub
 
+    Private Sub DrawSaved(g As Graphics, my_radio As Single, draw_font As Font, visible As RectangleF?)
         If ScaleAxisToolStripMenuItem.Checked Then
             g.SmoothingMode = SmoothingMode.HighSpeed
 
@@ -477,6 +487,12 @@ Public Class Form_meansure
 
         g.SmoothingMode = SmoothingMode.AntiAlias
         For i As Integer = 1 To data_count
+            If visible.HasValue AndAlso Not LineLengthToolStripMenuItem.Checked Then
+                Dim item As Module_points.my_points = points_group(i)
+                If item.points_type_1 = 0 AndAlso item.points_type_2 = 0 AndAlso
+                    Not ArmIntersects(item.points_group_1, item.points_count_1, visible.Value) AndAlso
+                    Not ArmIntersects(item.points_group_2, item.points_count_2, visible.Value) Then Continue For
+            End If
             '绘制历史折线
             If points_group(i).points_type_1 = 0 Then
                 If points_group(i).points_count_1 >= 1 Then
@@ -662,6 +678,22 @@ Public Class Form_meansure
 
             End If
         Next
+    End Sub
+    Private Sub draw_lines(ByVal g As Graphics, ByVal my_radio As Single, ByRef my_listview As ListView, Optional includeSaved As Boolean = True)
+        '显示标尺
+        Dim draw_font As New Font("Arial", 12 * my_radio)
+        If my_radio <> 1 Then
+            point_size *= my_radio
+            scale_pen.Width *= my_radio
+            pen_circle.Width *= my_radio
+            pen_arm_1.Width *= my_radio
+            pen_arm_2.Width *= my_radio
+            pen_line.Width *= my_radio
+        End If
+
+
+        If includeSaved Then DrawSaved(g, my_radio, draw_font, Nothing)
+        g.SmoothingMode = SmoothingMode.AntiAlias
         '颜色
         If (operate = "color" Or last_type = 4) And has_record = False Then
             Dim meansure_brush As SolidBrush = brush_size
@@ -915,6 +947,7 @@ Public Class Form_meansure
             Next
         End If
 
+        draw_font.Dispose()
     End Sub
     Private Sub Form1_Closing(ByVal sender As Object, ByVal e As System.ComponentModel.CancelEventArgs) Handles MyBase.Closing
         e.Cancel = True
@@ -1083,9 +1116,9 @@ Public Class Form_meansure
         Try
             Select Case mode_type
                 Case 0
-                    draw_lines(e.Graphics, 1, ListView2)
+                    draw_lines(e.Graphics, 1, ListView2, False)
                 Case 1
-                    draw_lines(e.Graphics, 1, ListView1)
+                    draw_lines(e.Graphics, 1, ListView1, False)
             End Select
             DrawEditablePoints(e.Graphics)
 
@@ -1137,7 +1170,6 @@ Public Class Form_meansure
 
     End Sub
     Public CropImage = New Bitmap(225, 150)
-    Dim wait_count As Integer = 0
     Private Sub Picture_MouseMove(ByVal sender As Object, ByVal e As System.Windows.Forms.MouseEventArgs) Handles Picture.MouseMove
         If EditPointsMouseMove(e) Then Return
         Try
@@ -1152,20 +1184,7 @@ Public Class Form_meansure
                     If in_meansure Then
                         line_point(node_count + 1) = New Point(e.X, e.Y)
 
-                        If wait_count < 2 Then
-                            wait_count += 1
-                        Else
-                            wait_count = 0
-                        End If
-                        If wait_count Mod 2 = 1 Then
-                            Picture.Invalidate()
-                        Else
-                            'Dim g As Graphics = Graphics.FromHwnd(Picture.Handle)
-                            'Dim pe As PaintEventArgs = New PaintEventArgs(g, Picture.ImageRectangle)
-
-                            'Picture_Paint(Picture, pe)
-                            'g.Dispose()
-                        End If
+                        Picture.InvalidatePreview()
                         If operate = "angle" Then
                             If node_count = 2 Then
                                 Dim angle1 As Single = Math.Atan2((line_point(0).Y - line_point(1).Y), (line_point(0).X - line_point(1).X))
@@ -1639,7 +1658,6 @@ Public Class Form_meansure
             Panel3.ResumeLayout(False)
         End Try
         Picture.Invalidate()
-        Picture.Update()
         If progress >= 1 Then StopWheelZoom()
     End Sub
 
