@@ -22,7 +22,13 @@ Partial Public Class Form_meansure
 
     Private ReadOnly Property EditingPoints As Boolean
         Get
-            Return editPointsButton.Checked AndAlso mode_type = 1
+            Return editPointsButton.Checked
+        End Get
+    End Property
+
+    Private ReadOnly Property EditList As ListView
+        Get
+            Return If(mode_type = 0, ListView2, ListView1)
         End Get
     End Property
 
@@ -32,6 +38,7 @@ Partial Public Class Form_meansure
         ToolStrip1.Items.Insert(ToolStrip1.Items.IndexOf(TS_Size) + 1, editPointsButton)
         AddHandler editPointsButton.CheckedChanged, AddressOf TogglePointEditing
         AddHandler ListView1.SelectedIndexChanged, AddressOf EditSelectionChanged
+        AddHandler ListView2.SelectedIndexChanged, AddressOf EditSelectionChanged
         AddHandler Picture.MouseCaptureChanged, AddressOf EditCaptureChanged
     End Sub
 
@@ -40,9 +47,10 @@ Partial Public Class Form_meansure
         selectedEditPoint = -1
         pointUndo.Clear()
         If editPointsButton.Checked Then
-            If mode_type <> 1 OrElse ListView1.SelectedIndices.Count = 0 Then
+            If EditList.SelectedIndices.Count <> 1 OrElse
+                (mode_type = 0 AndAlso EditList.SelectedItems(0).SubItems(2).Text <> "lines") Then
                 editPointsButton.Checked = False
-                ToolStripStatusLabel1.Text = "Select a chromosome in Karyotype mode first"
+                ToolStripStatusLabel1.Text = If(mode_type = 0, "Select a saved line measurement first", "Select a chromosome first")
                 Return
             End If
             StopWheelZoom()
@@ -69,8 +77,8 @@ Partial Public Class Form_meansure
     End Sub
 
     Private Function SelectedEditId() As Integer
-        If Not EditingPoints OrElse ListView1.SelectedIndices.Count <> 1 Then Return 0
-        Dim id = ListView1.SelectedIndices(0) + 1
+        If Not EditingPoints OrElse EditList.SelectedIndices.Count <> 1 Then Return 0
+        Dim id = EditList.SelectedIndices(0) + 1
         If id > data_count Then Return 0
         Return id
     End Function
@@ -84,6 +92,7 @@ Partial Public Class Form_meansure
     End Function
 
     Private Function IsEditableArm(group As my_points, arm As Integer) As Boolean
+        If mode_type = 0 AndAlso arm <> 1 Then Return False
         Return If(arm = 1, group.points_type_1, group.points_type_2) = 0 AndAlso ArmCount(group, arm) >= 1
     End Function
 
@@ -275,7 +284,7 @@ Partial Public Class Form_meansure
         If count = 1 Then
             Array.Clear(target, 0, count + 1)
             SetArmCount(group, selectedEditArm, 0)
-            ToolStripStatusLabel1.Text = "Arm removed. Ctrl+Z restores it."
+            ToolStripStatusLabel1.Text = If(mode_type = 0, "Line removed. Ctrl+Z restores it.", "Arm removed. Ctrl+Z restores it.")
         Else
             Array.Copy(target, selectedEditPoint + 1, target, selectedEditPoint, count - selectedEditPoint)
             SetArmCount(group, selectedEditArm, count - 1)
@@ -333,6 +342,27 @@ Partial Public Class Form_meansure
 
     Private Sub UpdateEditedResults(id As Integer)
         Dim group = DirectCast(points_group(id), my_points)
+        If mode_type = 0 Then
+            Dim row = ListView2.Items(id - 1)
+            Dim count = If(group.points_count_1 > 0, group.points_count_1 + 1, 0)
+            Dim coordinates As New System.Text.StringBuilder()
+            For i As Integer = 0 To count - 1
+                Dim point = group.points_group_1(i)
+                coordinates.Append(point.X).Append("_"c).Append(point.Y).Append(";"c)
+                line_point(i) = New Point(CInt(point.X * zoom_radio), CInt(point.Y * zoom_radio))
+            Next
+            node_count = count - 1
+            last_count = node_count
+            last_type = 0
+            row.SubItems(1).Text = CSng(group.points_value_1).ToString()
+            row.SubItems(2).Text = "lines"
+            row.SubItems(3).Text = count.ToString()
+            row.SubItems(4).Text = coordinates.ToString()
+            TextBox4.Text = row.SubItems(1).Text
+            has_record = True
+            Picture.Invalidate()
+            Return
+        End If
         Dim first = CSng(group.points_value_1)
         Dim second = group.points_value_2
         Dim hasFirst = group.points_count_1 >= 1 OrElse first > 0

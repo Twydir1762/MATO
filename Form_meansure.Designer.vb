@@ -108,6 +108,7 @@ Partial Class Form_meansure
         HelpHToolStripMenuItem = New ToolStripMenuItem()
         AboutMATTToolStripMenuItem = New ToolStripMenuItem()
         Picture = New ViewportPictureBox()
+        MagnifierMenuItem = New ToolStripMenuItem With {.Name = "MagnifierMenuItem", .Text = "Magnifier", .CheckOnClick = True}
         PictureZoom = New PictureBox()
         TabControl1 = New TabControl()
         TabPage2 = New TabPage()
@@ -560,7 +561,7 @@ Partial Class Form_meansure
         ' 
         ' ShowSToolStripMenuItem
         ' 
-        ShowSToolStripMenuItem.DropDownItems.AddRange(New ToolStripItem() {GroupToolStripMenuItem1, ScaleAxisToolStripMenuItem, LineLengthToolStripMenuItem, CoordinatesToolStripMenuItem, NodeIDToolStripMenuItem})
+        ShowSToolStripMenuItem.DropDownItems.AddRange(New ToolStripItem() {GroupToolStripMenuItem1, ScaleAxisToolStripMenuItem, LineLengthToolStripMenuItem, CoordinatesToolStripMenuItem, NodeIDToolStripMenuItem, MagnifierMenuItem})
         ShowSToolStripMenuItem.Name = "ShowSToolStripMenuItem"
         ShowSToolStripMenuItem.Size = New Size(219, 28)
         ShowSToolStripMenuItem.Text = "Show(&S)"
@@ -1336,6 +1337,7 @@ Partial Class Form_meansure
     Friend WithEvents VerticalCorrectionToolStripMenuItem As ToolStripMenuItem
     Friend WithEvents ToolStripSeparator7 As ToolStripSeparator
     Friend WithEvents ToolStripMenuItem2 As ToolStripMenuItem
+    Friend MagnifierMenuItem As ToolStripMenuItem
     Friend WithEvents PictureZoom As PictureBox
     Friend WithEvents ColorChannelToolStripMenuItem As ToolStripMenuItem
     Friend WithEvents RedToolStripMenuItem As ToolStripMenuItem

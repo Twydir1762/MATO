@@ -1004,7 +1004,72 @@ Public Class Form_meansure
                 data_count = temp_data_count
         End Select
     End Sub
+    Private Sub InitializeMeasurementLayout()
+        Dim photoBounds = Panel3.Bounds
+        Dim rightLeft = PictureZoom.Left
+        Dim rightWidth = PictureZoom.Width
+        Dim splitterWidth = Math.Max(5, CInt(6 * DeviceDpi / 96.0))
+        Dim minimumPhotoWidth = Math.Max(1, CInt(120 * DeviceDpi / 96.0))
+        Dim split As New SplitContainer With {
+            .Name = "MeasurementSplit",
+            .Bounds = Rectangle.FromLTRB(photoBounds.Left, photoBounds.Top, PictureZoom.Right, photoBounds.Bottom),
+            .Anchor = AnchorStyles.Top Or AnchorStyles.Bottom Or AnchorStyles.Left Or AnchorStyles.Right,
+            .FixedPanel = FixedPanel.Panel2,
+            .SplitterWidth = splitterWidth
+        }
+
+        SuspendLayout()
+        Try
+            Controls.Add(split)
+            split.SplitterDistance = split.Width - rightWidth - splitterWidth
+            split.Panel1MinSize = minimumPhotoWidth
+            split.Panel2MinSize = rightWidth
+            MinimumSize = New Size(
+                Math.Max(MinimumSize.Width, Width - split.Width + minimumPhotoWidth + rightWidth + splitterWidth),
+                MinimumSize.Height)
+
+            split.Panel1.Controls.Add(Panel3)
+            Panel3.Dock = DockStyle.Fill
+
+            Dim tableTop = TabControl1.Top
+            Dim magnifierHeight = PictureZoom.Height
+            Dim verticalSplit As New SplitContainer With {
+                .Name = "MagnifierSplit",
+                .Orientation = Orientation.Horizontal,
+                .Size = split.Panel2.ClientSize,
+                .Dock = DockStyle.Fill,
+                .FixedPanel = FixedPanel.Panel1,
+                .SplitterWidth = Math.Max(splitterWidth, tableTop - PictureZoom.Bottom)
+            }
+            split.Panel2.Controls.Add(verticalSplit)
+            verticalSplit.SplitterDistance = magnifierHeight
+            verticalSplit.Panel1MinSize = splitterWidth * 6
+            verticalSplit.Panel2MinSize = Math.Min(verticalSplit.Panel2.Height,
+                TabControl1.Height - Math.Min(ListView1.Height, ListView2.Height) + splitterWidth * 6)
+            verticalSplit.Panel1.Controls.Add(PictureZoom)
+            PictureZoom.Dock = DockStyle.Fill
+            PictureZoom.SizeMode = PictureBoxSizeMode.Zoom
+
+            For Each element As Control In New Control() {TabControl1, ListView1, ListView2}
+                Dim original = element.Bounds
+                element.Anchor = AnchorStyles.Top Or AnchorStyles.Left
+                verticalSplit.Panel2.Controls.Add(element)
+                element.SetBounds(original.Left - rightLeft, original.Top - tableTop,
+                                  original.Width, original.Height)
+                element.Anchor = AnchorStyles.Top Or AnchorStyles.Bottom Or AnchorStyles.Left Or AnchorStyles.Right
+            Next
+            verticalSplit.Panel1Collapsed = True
+            AddHandler MagnifierMenuItem.CheckedChanged,
+                Sub() verticalSplit.Panel1Collapsed = Not MagnifierMenuItem.Checked
+            ListView1.BringToFront()
+            ListView2.BringToFront()
+        Finally
+            ResumeLayout()
+        End Try
+    End Sub
+
     Private Sub Form1_Load(ByVal sender As System.Object, ByVal e As System.EventArgs) Handles MyBase.Load
+        InitializeMeasurementLayout()
         'Threading.Thread.CurrentThread.CurrentCulture = ci
         '初始化界面
         Select Case mode_type
@@ -1182,7 +1247,7 @@ Public Class Form_meansure
                 If operate <> "null" Then
                     Picture.Cursor = Cursors.Cross
                     If in_meansure Then
-                        line_point(node_count + 1) = New Point(e.X, e.Y)
+                        line_point(node_count + 1) = GetMeasurementPoint(e.Location, (ModifierKeys And Keys.Shift) <> 0)
 
                         Picture.InvalidatePreview()
                         If operate = "angle" Then
@@ -1213,7 +1278,7 @@ Public Class Form_meansure
                     ToolStripStatusLabel2.Text = "Right click to stop meansurement"
                 End If
 
-                If current_bmp IsNot Nothing AndAlso (zoomTimer Is Nothing OrElse Not zoomTimer.Enabled) Then
+                If MagnifierMenuItem.Checked AndAlso current_bmp IsNot Nothing AndAlso (zoomTimer Is Nothing OrElse Not zoomTimer.Enabled) Then
                     'Dim th1 As New Thread(AddressOf zoom_pic)
 
                     Dim CropRect As New Rectangle(e.X / zoom_radio - 75, e.Y / zoom_radio - 50, 150, 100)
@@ -1548,12 +1613,46 @@ Public Class Form_meansure
         MyBase.OnDeactivate(e)
     End Sub
 
+    Private Function GetMeasurementPoint(position As Point, snapToAxis As Boolean) As Point
+        If Not snapToAxis OrElse operate <> "lines" OrElse node_count < 0 Then Return position
+
+        Dim previous = line_point(node_count)
+        If Math.Abs(position.X - previous.X) >= Math.Abs(position.Y - previous.Y) Then
+            Return New Point(position.X, previous.Y)
+        End If
+        Return New Point(previous.X, position.Y)
+    End Function
+
+    Private Sub UpdateLengthPreview(snapToAxis As Boolean)
+        If operate <> "lines" OrElse Not in_meansure OrElse node_count < 0 _
+            OrElse node_count >= line_point.Length - 1 OrElse bPictureBoxDragging Then Return
+
+        Dim cursor = Control.MousePosition
+        Dim position = Picture.ScreenToImage(cursor)
+        If Not Picture.ClientRectangle.Contains(Picture.PointToClient(cursor)) _
+            OrElse Not Picture.ImageRectangle.Contains(position) Then Return
+
+        Dim endpoint = GetMeasurementPoint(position, snapToAxis)
+        If line_point(node_count + 1) <> endpoint Then
+            line_point(node_count + 1) = endpoint
+            Picture.Invalidate()
+        End If
+    End Sub
+
     Private Function FilterZoomWheel(ByRef message As Message) As Boolean Implements IMessageFilter.PreFilterMessage
         Const WmMouseWheel As Integer = &H20A
         Const MkControl As Long = &H8L
         Select Case message.Msg
-            Case &H100, &H104 ' Key or system key pressed
-                If message.WParam.ToInt64() <> CInt(Keys.ControlKey) Then StopWheelZoom()
+            Case &H100, &H101, &H104, &H105
+                If message.WParam.ToInt64() = CInt(Keys.ShiftKey) _
+                    AndAlso Control.FromChildHandle(message.HWnd)?.FindForm() Is Me Then
+                    Dim keyPressed = message.Msg = &H100 OrElse message.Msg = &H104
+                    UpdateLengthPreview(keyPressed OrElse (ModifierKeys And Keys.Shift) <> 0)
+                    Return False
+                End If
+                If message.Msg = &H100 OrElse message.Msg = &H104 Then
+                    If message.WParam.ToInt64() <> CInt(Keys.ControlKey) Then StopWheelZoom()
+                End If
                 Return False
             Case &H201, &H204, &H207 ' Mouse button pressed
                 StopWheelZoom()
@@ -1648,7 +1747,8 @@ Public Class Form_meansure
         Next
         If in_meansure AndAlso zoomMeasurementPoints.Length < line_point.Length Then
             Dim cursor As Point = Panel3.PointToClient(Control.MousePosition)
-            line_point(zoomMeasurementPoints.Length) = New Point(cursor.X - left, cursor.Y - top)
+            line_point(zoomMeasurementPoints.Length) =
+                GetMeasurementPoint(New Point(cursor.X - left, cursor.Y - top), (ModifierKeys And Keys.Shift) <> 0)
         End If
 
         Panel3.SuspendLayout()
@@ -2349,7 +2449,7 @@ Public Class Form_meansure
                     in_meansure = True
                     Picture.Cursor = Cursors.Cross
                     '先赋值再加1避免闪烁
-                    line_point(node_count + 1) = New Point(e.X, e.Y)
+                    line_point(node_count + 1) = GetMeasurementPoint(e.Location, (ModifierKeys And Keys.Shift) <> 0)
                     node_count += 1
 
                     MDown1X = line_point(node_count).X / zoom_radio
